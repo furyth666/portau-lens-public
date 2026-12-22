@@ -160,7 +160,7 @@ function handSplit(boxes){
  if(sorted[0]<.78||sorted[2]<1.32||sorted[2]<sorted[1]*1.30)return null;
  return spacing.indexOf(sorted[2])+1;
 }
-function exchangeState(prev,state,scores,split){
+function exchangeState(prev,state,scores,split,actor){
  const slots=tradeCandidates(state);
  const fallback={fresh:freshSlots(prev,state,scores),eligible:confirmedSlots(prev,state,scores)};
  if(slots.length!==4)return fallback;
@@ -184,6 +184,12 @@ function exchangeState(prev,state,scores,split){
    return {fresh:slots.slice(split),eligible:verified&&survived?slots.slice(0,split):fallback.eligible.filter(i=>i<split)};
  }
  if(split!=null)return {fresh:slots.slice(split),eligible:[]};
+ // A dealer redraw ends the turn without adding a tile.
+ if(actor==='me'&&prev.actor==='opp'&&cost===0&&bag(prior.me)===bag(state.me)&&
+    bag(prior.board)===bag(state.board)&&bag(prior.jokers)===bag(state.jokers)&&
+    prior.opp.length===4&&prior.opp.every(r=>r&&prior.board.includes(r)&&!prior.jokers.includes(r))&&
+    state.opp.length===4&&state.opp.every(Number.isInteger)&&ps.dealer>=scores.dealer&&ps.dealer-scores.dealer<=4)
+   return {fresh:[],eligible:slots};
  if(same&&cost===0&&JSON.stringify(prior.me)===JSON.stringify(state.me))
    return {fresh:prev.fresh_slots||[],eligible:prev.trade_slots||[]};
  // Dealer scored by filling a slot: their turn ended. A new player turn
@@ -219,6 +225,15 @@ function run(s,deck,first,playerMode,rand,dealerPolicy,allowPlayerTrades=true){
  }
  return g.scores;
 }
+// A win pays +10000, a draw 0 and a loss -10000, regardless of margin.
+const expectedReward=a=>10000*(a.win-a.loss);
+function compareOutcomes(a,b){
+ const diff=expectedReward(b)-expectedReward(a);
+ if(Math.abs(diff)>1e-6)return diff;
+ if(Math.abs(a.loss-b.loss)>1e-10)return a.loss-b.loss;
+ // Prefer a known finish over an equally rated continuation.
+ return Number(!!b.exact)-Number(!!a.exact);
+}
 function forecastPortau(s,opts={}){
  const b=mask(s.board),w=mask(s.jokers),n=13-count[b],trials=opts.samples||128;
  const model=globalThis.portauWeights;
@@ -246,7 +261,7 @@ function forecastPortau(s,opts={}){
   const {state,deck}=partition(s,d,r),x=r()*4294967296|0;
   const dealerPolicy=dealerPolicies[i%dealerPolicies.length];
   for(const a of roots){
-   const result=run(state,deck.slice(),a,trained?2:1,rng(x),dealerPolicy);
+   const result=run(state,deck.slice(),a,trained?2:1,rng(x),dealerPolicy,s.canTrade!==false);
    if(!result){a.unresolved=(a.unresolved||0)+1;continue}
    const [mine,theirs]=result;
    a.win+=+(mine>theirs);a.draw+=+(mine===theirs);a.loss+=+(mine<theirs);a.delta+=mine-theirs-(s.mine-s.theirs);
@@ -258,10 +273,10 @@ function forecastPortau(s,opts={}){
     a.exact=true;a.line=[{kind:a.kind,rank:a.rank,points:a.points}];a.end=[s.mine+a.points,s.theirs];
    }
  }
- return roots.sort((a,b)=>b.win-a.win||b.draw-a.draw||b.delta-a.delta||b.points-a.points);
+ return roots.sort(compareOutcomes);
 }
 globalThis.forecastPortau=forecastPortau;
-const api={rng,pool,partition,run,forecastPortau};
+const api={rng,pool,partition,run,forecastPortau,expectedReward,compareOutcomes};
 globalThis.portauForecast=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

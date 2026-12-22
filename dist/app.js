@@ -159,8 +159,7 @@ function trackPosition(){
  discardPile=null;
  if(depth||pending||demoMode||manualWaiting||doubts.size||!scores().known||
     !state.board.length||state.board.length===13||invalidCounts()||![...state.me,...state.opp].every(Number.isInteger))return null;
- const prior=book.current()?.entries||[];
- if(!appendEntry)prior.pop();
+ const prior=readHistory();
  // Corrections replace the last observation. Replay visible states, ignoring
  // all recorded recommendations and inference metadata, even after reload.
  const ordered=selectedPolicy===sequencePolicy;
@@ -171,7 +170,7 @@ function trackPosition(){
  if(liveActor==='me'&&result.playerTurn===false)return {status:'turn'};
  return result;
 }
-function refresh(persist=true){
+function refresh(persist=true,confirmedTurn=false){
  for(const button of recognizerButtons)button.disabled=pending;
  $('policyControl').hidden=depth!==0;
  selected=0;expanded=false;editor();
@@ -180,6 +179,12 @@ function refresh(persist=true){
  $('gap').textContent=!known?'请填比分':!margin?'平分':(margin<0?'落后 ':'领先 ')+Math.abs(margin)+' 分';
  const ready=liveActor==='me'&&!pending&&!manualWaiting&&state.board.length>0&&state.board.length<13&&known&&!doubts.size&&state.me.length===4&&state.opp.length===4&&state.me.every(Number.isInteger)&&state.opp.every(Number.isInteger)&&!invalidCounts();
  sequence=trackPosition();
+ // The dealer may have exchanged a playable card before redrawing.
+ // Only restore slots on a new turn, never on checkbox refreshes.
+ if(ready&&fromShot&&(appendEntry||confirmedTurn)&&splitAt==null&&sequence?.status==='matched'&&
+    sequence.playerTurn&&sequence.eligible===4&&portauDiscard.lastComplete(readHistory())?.actor==='opp'){
+  freshSlots=[];tradeSlots=portauTrades.tradeCandidates(state);
+ }
  renderTrades(ready,mine,known);
  const input=portauDiscard.attach({...state,mine,theirs,canTrade:$('trade').checked,tradeSlots,freshSlots},discardPile);
  effectivePolicy=depth?'visible-search-v1':selectedPolicy;
@@ -292,7 +297,7 @@ function draw(){
    }else reason='本手后还剩 '+(12-state.board.length)+' 个空位。模拟至终局，分差平均变化 '+average(m.delta)+' 分。';
    sub=m.enumerated?'残局分支推演':inferred?'按推算牌序模拟':(m.samples||'')+(m.samples?' 次模拟':'模拟结果');
    detail='<div class="outcome"><b>胜 '+pct(m.win)+'</b><b>平 '+pct(m.draw)+'</b><b>负 '+pct(m.loss)+'</b></div>';
-   explain=(m.enumerated?'在匹配牌序的共同部分内，按三种庄家习惯逐步计算至终局。':inferred?'对所有匹配牌序按种子数加权，比较本回合的换牌组合与直接出牌。双方共用牌库。':'')+
+   explain=(m.enumerated?'在匹配牌序的共同部分内，按五种庄家习惯逐步计算至终局。':inferred?'对所有匹配牌序按种子数加权，比较本回合的换牌组合与直接出牌。双方共用牌库。':'')+
     '模拟结果尚未用庄家实战校准。100% 也不保证实战获胜。';
  }else{
    sub=selected?'所选走法':doubts.size?'待核对的走法':ties>1?'并列最优 · '+ties+' 种':'推演路径';
@@ -356,7 +361,7 @@ $('rankgrid').onclick=e=>{
 
  state[seat][k]=b.dataset.val==='null'?null:Number(b.dataset.val);
  if(fromShot){
-  const tracked=portauTrades.exchangeState(book.current()?.entries.at(-2),state,rawScores(),splitAt);
+  const tracked=portauTrades.exchangeState(portauDiscard.lastComplete(readHistory()),state,rawScores(),splitAt,liveActor);
   freshSlots=splitAt!=null?[0,1,2,3].slice(splitAt):tracked.fresh;
   tradeSlots=tradeSlots.filter(i=>!freshSlots.includes(i));
   const code=handCodes?.[seat]?.[k],raw=original?.unassisted?.[seat]?.[k]??original?.state[seat][k],rank=state[seat][k];
@@ -466,17 +471,26 @@ async function recognize(img,actor){
  return {cnn,actor:x.actor,placementGlow:x.placementGlow,split,rawHands,codes,rawUncertain,boxes:{me:x.me.map(b=>b.box),opp:x.opp.map(b=>b.box),board:x.board.map(b=>b.box)},state:{board:x.board.filter(b=>b.taken).map(b=>b.rank),jokers:x.board.filter(b=>b.joker).map(b=>b.rank),
   me:x.me.map(b=>b.rank),opp:x.opp.map(b=>b.rank)},score,uncertain};
 }
-function applyRead(obs,c){
- state=obs.state;doubts=new Set(obs.uncertain);setScores(obs.score.me,obs.score.opp);
+function readHistory(){
+ const entries=book.current()?.entries||[];
+ if(!appendEntry)entries.pop();
+ return entries;
+}
+function reviewRead(obs,entries){
+ return portauDiscard.reviewScan(entries,{state:obs.state,uncertain:obs.uncertain,
+  scores:{player:obs.score.me,dealer:obs.score.opp}},!depth&&selectedPolicy===sequencePolicy);
+}
+function applyRead(obs,c,review=reviewRead(obs,readHistory())){
+ state=review.state;doubts=new Set(obs.uncertain);setScores(obs.score.me,obs.score.opp);
  fromShot=true;mode='截图识别';
- const prev=book.current()?.entries.at(appendEntry?-1:-2);
+ const prev=review.prev;
  splitAt=obs.split;handCodes=obs.codes;
- const tracked=portauTrades.exchangeState(prev,state,rawScores(),splitAt);
+ const tracked=portauTrades.exchangeState(prev,state,rawScores(),splitAt,liveActor);
  freshSlots=tracked.fresh;tradeSlots=tracked.eligible;
- original={recognizer:obs.cnn?"cnn":"classic",cnn:obs.cnn,actor:obs.actor,state:snapshotState(),unassisted:obs.rawHands,unassisted_uncertain:obs.rawUncertain,scores:rawScores(),uncertain:[...doubts],width:c.width,height:c.height,boxes:obs.boxes};
+ original={recognizer:obs.cnn?"cnn":"classic",cnn:obs.cnn,actor:obs.actor,state:snapshotState(obs.state),unassisted:obs.rawHands,unassisted_uncertain:obs.rawUncertain,scores:rawScores(),uncertain:[...doubts],width:c.width,height:c.height,boxes:obs.boxes};
  advise();
 }
-$('myTurn').onclick=()=>{liveActor='me';$('myTurn').hidden=true;refresh()};
+$('myTurn').onclick=()=>{liveActor='me';$('myTurn').hidden=true;refresh(true,true)};
 $('captureStart').hidden=!window.portauDesktop;
 const capture=window.portauDesktop && installCapture({
  useCNN:()=>useCNN,
@@ -486,9 +500,13 @@ const capture=window.portauDesktop && installCapture({
  blocked:()=>pending||!!document.querySelector('dialog[open]')||['mine','theirs'].includes(document.activeElement?.id),
  recognize,
  stale:waiting=>{$('result').hidden=waiting;$('choices').hidden=waiting||!candidates.length;$('sequencePanel').hidden=waiting||!sequence;$('discardPanel').hidden=waiting||!discardPile},
- accept:(canvas,obs,native)=>{
+ accept:(canvas,obs,native,confirmed)=>{
   if(!flushEntry())return false;
-  if(isNextPortauRound(book.current()?.entries.at(-1),obs)){
+  const entries=book.current()?.entries||[];
+  const nextRound=isNextPortauRound(entries.at(-1),obs);
+  const review=reviewRead(obs,nextRound?[]:entries);
+  if(review.conflict&&!confirmed)return 'retry';
+  if(nextRound){
    book.finish();livePrior=null;observedTurn=null;unsaved=null;
    statusMessage('已识别下一局开局，上一局已存入对局日志。');
   }
@@ -501,7 +519,7 @@ const capture=window.portauDesktop && installCapture({
   const actor=obs.actor;
   observedTurn=livePrior&&actor===liveActor&&obs.state.board.length===livePrior.state.board.length?observedTurn:crypto.randomUUID();
   liveActor=actor;livePrior=obs;$('myTurn').hidden=actor!=='unknown';
-  applyRead(obs,c);mode='实时识别';refresh();return !unsaved;
+  applyRead(obs,c,review);mode='实时识别';refresh();return !unsaved;
  }
 });
 for(const button of recognizerButtons){
@@ -575,9 +593,9 @@ async function load(file){
 // One entry per recognized position. Corrections update its effective state;
 // what the scanner saw, what we recommended and what was played stay distinct.
 let book,temporary=false,demoMode=false,appendEntry=true,manualWaiting=false,original=null,unsaved=null;
-const snapshotState=()=>({
- board:[...state.board].sort((a,b)=>a-b),jokers:[...state.jokers].sort((a,b)=>a-b),
- me:[...state.me],opp:[...state.opp]
+const snapshotState=(source=state)=>({
+ board:[...source.board].sort((a,b)=>a-b),jokers:[...source.jokers].sort((a,b)=>a-b),
+ me:[...source.me],opp:[...source.opp]
 });
 function rawScores(){
  const read=id=>$(id).value!==''&&$(id).validity.valid?$(id).valueAsNumber:null;

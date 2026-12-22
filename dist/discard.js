@@ -185,6 +185,38 @@ function infer(entries,options){
  for(const row of entries)result=tracker.observe(row);
  return result;
 }
+// Animation frames may already contain the new slot but not the score or refill.
+const lastComplete=entries=>entries.findLast(row=>S.frame(row));
+function reviewScan(entries,row,ordered=true){
+ const prev=lastComplete(entries),a=S.frame(prev),b=S.frame(row);
+ const result={prev,state:row.state,conflict:false};
+ if(!a||!b||opening(b)||b.board.length===13)return result;
+ const tracker=ordered?S.createTracker():null;
+ let anchored=false;
+ if(tracker){
+  for(const entry of entries){
+   const status=tracker.observe(entry).status;
+   if(status==='matched')anchored=true;
+   if(['exhausted','finished','unmatched'].includes(status))anchored=false;
+  }
+ }
+ if(anchored){
+  const status=tracker.observe(row).status;
+  if(status==='matched'||status==='exhausted')return result;
+  result.conflict=status==='conflict'||status==='gap';
+ }
+ // A real retrieval removes the matching card and puts a joker in the hand.
+ // Only restore a missing mark if the unchanged position or a legal single
+ // action explains the entire frame, including both hands and scores.
+ const missing=a.jokers.filter(rank=>b.board.includes(rank)&&!b.jokers.includes(rank));
+ if(missing.length&&!transition(a,b)){
+  const fixed={...row.state,jokers:[...b.jokers,...missing].sort((x,y)=>x-y)};
+  const candidate={...row,state:fixed},f=S.frame(candidate);
+  if(f&&(S.sameFrame(a,f)||transition(a,f))&&
+     (!anchored||tracker.observe(candidate).status==='matched'))return {...result,state:fixed,conflict:false};
+ }
+ return result;
+}
 function attach(s,pile){
  const out={...s};
  delete out.knownDiscard;delete out.deckCount;
@@ -196,7 +228,7 @@ function attach(s,pile){
   out.deckCount=pile.deckCount;
  return out;
 }
-const api={createTracker,infer,attach,fromStock,transition,minimumStock};
+const api={createTracker,infer,attach,lastComplete,reviewScan,fromStock,transition,minimumStock};
 globalThis.portauDiscard=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

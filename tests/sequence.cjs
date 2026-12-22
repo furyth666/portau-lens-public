@@ -75,6 +75,17 @@ assert.deepEqual(S.infer([row(deal(129))]).candidates.map(c=>c.weight),[8,2,1]);
  assert.equal(S.infer([start,bad]).status,'unmatched');
  assert.equal(S.infer([start,{state:{...start.state,me:[0,0,0,0],opp:[0,1,2,3]},scores:start.scores}]).status,'incomplete');
 }
+// A blocked dealer may exchange zero to four cards before redrawing.
+{
+ const counts=D.policies.map(policy=>{
+  const g=R.start({me:[1,2,3,4],opp:[5,6,7,8],board:[1,2,3,4],jokers:[],mine:10,theirs:10,
+   tradeSlots:[0,1,2,3]},[0,0,0,0,4,3,2,1],null);
+  while(g.seat===0)R.apply(g,policy(R.observe(g),()=>0,g.trades));
+  assert.deepEqual(g.hands[0],[1,2,3,4,0,0,0,0].slice(10-g.scores[0],14-g.scores[0]));
+  return 10-g.scores[0];
+ });
+ assert.deepEqual(counts.sort(),[0,1,2,3,4]);
+}
 // All dealer profiles and both starting seats. Repeated observations and
 // skipping a transition must not consume a spurious card or lose a swap.
 let passes=0,trades=0,retrievals=0,skipped=0;
@@ -84,7 +95,7 @@ for(let seed=101;seed<181;seed++){
  let prev=tracker.observe(screen(g,t));
  sparse.observe(screen(g,t));
  for(let i=0;i<120&&g.board.length<13;i++){
-  const a=D.policies[seed%3](R.observe(g),rand,g.trades);
+  const a=D.policies[seed%D.policies.length](R.observe(g),rand,g.trades);
   const consumed=a.kind==='pass'?4:a.kind==='steal'?0:1;
   passes+=+(a.kind==='pass');trades+=+(a.kind==='trade');retrievals+=+(a.kind==='steal');
   R.apply(g,a);
@@ -179,7 +190,12 @@ function checkActions(s,info){
  const info={status:'matched',playerTurn:true,eligible:0,offset:47-draws.length,candidates:[{draws,weight:1}]};
  const best=checkActions(s,info)[0];
  assert(best.enumerated);assert.equal(best.kind,'steal');
- assert(Math.abs(best.win-.6**4/3)<1e-10);
+ assert(Math.abs(best.win-.6**4/D.profiles.length)<1e-10);
+ // Two points behind, filling K guarantees a draw. Retrieving the joker
+ // still offers a small chance to win but has negative expected reward.
+ const [close,gamble]=checkActions({...s,mine:29},info);
+ assert(close.enumerated&&close.exact&&close.kind==='wild'&&close.draw===1);
+ assert(gamble.kind==='steal'&&gamble.win>0&&gamble.loss>gamble.win);
  assert.deepEqual(P.forecast(s,info,{endgameLimit:1}),P.forecast(s,info,{endgameLimit:0}));
  assert.throws(()=>P.forecast(s,info,{rounds:0}));
  const divergent={...info,candidates:[...info.candidates,{draws:[6,1,...draws.slice(2)],weight:3}]};

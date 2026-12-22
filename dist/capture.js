@@ -131,7 +131,11 @@ function installCapture({useCNN=()=>false,opponentName=()=>'庄家',blocked,reco
     else{
      if(performance.now()-cleanSince<200){nextScan=0;return}
      if(key!==last){
-      if(!accept(canvas,obs,native))throw Error('日志未能保存，请停止抓取后检查存储');
+      const accepted=accept(canvas,obs,native,performance.now()-cleanSince>=600);
+      if(accepted==='retry'){
+       nextScan=0;show(true,'牌序与画面不符，正在复核');return;
+      }
+      if(!accepted)throw Error('日志未能保存，请停止抓取后检查存储');
       last=key;
      }
      saveDealerFrame(obs.actor,id);

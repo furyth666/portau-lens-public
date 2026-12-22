@@ -7,13 +7,7 @@ const F=globalThis.portauForecast||(typeof require==='function'&&require('./fore
 const D=globalThis.portauObservedDealer||(typeof require==='function'&&require('./observed-dealer.js'));
 const id='sequence-dealer-v1';
 const empty=()=>({win:0,draw:0,loss:0,delta:0,samples:0});
-const compare=(a,b)=>{
- for(const k of ['win','draw'])if(Math.abs(b[k]-a[k])>1e-10)return b[k]-a[k];
- // Prefer an immediate, guaranteed win to further paid moves for margin.
- if(a.win>1-1e-10&&!!a.exact!==!!b.exact)return a.exact?-1:1;
- for(const k of ['delta','points'])if(Math.abs(b[k]-a[k])>1e-10)return b[k]-a[k];
- return 0;
-};
+const compare=F.compareOutcomes;
 function add(out,x,p){
  for(const k of ['win','draw','loss','delta'])out[k]+=x[k]*p;
  out.samples+=x.samples;

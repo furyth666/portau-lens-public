@@ -7,6 +7,8 @@ const profiles=[
  {name:'no-paid',two:0,retrieve:0,blocked:0,cap:1},
  {name:'moderate',two:.3,retrieve:.6,blocked:1,cap:1},
  {name:'frequent',two:.6,retrieve:.8,blocked:1,cap:4},
+ {name:'blocked-two',two:0,retrieve:0,blocked:1,cap:2},
+ {name:'blocked-three',two:0,retrieve:0,blocked:1,cap:3},
 ];
 function choices(s){
  let best=null,discard=null;
