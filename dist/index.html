@@ -7,8 +7,8 @@
 <title>Portau Lens · 波陶牌助手</title>
 <meta name="description" content="粘贴波陶牌对局截图，在本地识别双方手牌与桌面，推演下一步。">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.8.3">
-<link rel="stylesheet" href="table.css?v=0.8.3">
+<link rel="stylesheet" href="style.css?v=0.8.4">
+<link rel="stylesheet" href="table.css?v=0.8.4">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true"><defs>
@@ -35,7 +35,7 @@
 </defs></svg>
 <header>
  <div class="wrap nav">
-  <div class="brand"><img src="mark.svg?v=0.8.3" width="40" height="40" alt=""><span>Portau <em>Lens</em></span><span class="zh">波陶牌助手</span></div>
+  <div class="brand"><img src="mark.svg?v=0.8.4" width="40" height="40" alt=""><span>Portau <em>Lens</em></span><span class="zh">波陶牌助手</span></div>
   <div class="links">
    <button class="quiet" id="logs" title="对局日志" aria-haspopup="dialog"><svg><use href="#journal"/></svg>对局日志<span id="logCount" hidden></span></button>
    <button class="quiet" id="openHelp" title="使用说明" aria-label="使用说明" aria-haspopup="dialog"><svg><use href="#help"/></svg><span>使用说明</span></button>
@@ -43,7 +43,7 @@
   </div>
  </div>
 </header>
-<section id="floatPanel" hidden><div class="row spread"><b><img src="mark.svg?v=0.8.3" width="24" height="24" alt=""> Portau Lens</b><button class="chip" id="expandPanel">返回牌桌</button></div><h2 id="floatMove"></h2><p id="floatSequence" hidden></p><p id="floatStatus"></p><label class="float-opacity">不透明度 <input id="floatOpacity" type="range" min="35" max="100" value="78" aria-label="浮窗不透明度"><output id="floatPercent" for="floatOpacity">78%</output></label></section>
+<section id="floatPanel" hidden><div class="row spread"><b><img src="mark.svg?v=0.8.4" width="24" height="24" alt=""> Portau Lens</b><button class="chip" id="expandPanel">返回牌桌</button></div><h2 id="floatMove"></h2><p id="floatSequence" hidden></p><p id="floatStatus"></p><label class="float-opacity">不透明度 <input id="floatOpacity" type="range" min="35" max="100" value="78" aria-label="浮窗不透明度"><output id="floatPercent" for="floatOpacity">78%</output></label></section>
 <main class="wrap">
  <div class="row captureBar">
   <div class="row pageTitle" id="session" tabindex="-1"><h1>牌局分析</h1><span id="mode" class="tag" role="status">等待牌桌</span><a class="jump" href="#advice">查看推荐<svg><use href="#down"/></svg></a></div>
@@ -52,7 +52,8 @@
    <button class="quiet" id="clear"><svg><use href="#trash"/></svg>清空面板</button>
   </div>
   <div id="recognitionMode" class="segments" role="group" aria-label="识别算法">
-   <button type="button" data-recognizer="cnn" aria-pressed="true">CNN 识别</button>
+   <button type="button" data-recognizer="hybrid" aria-pressed="true" title="用 CNN 和传统算法逐张核对双方手牌">协同识别</button>
+   <button type="button" data-recognizer="cnn" aria-pressed="false">CNN 识别</button>
    <button type="button" data-recognizer="classic" aria-pressed="false">传统识别</button>
   </div>
   <button class="chip" id="compact" hidden>悬浮建议</button>
@@ -154,7 +155,7 @@
    </div>
   </aside>
  </div>
- <footer><span>Portau Lens 0.8.3 · Warframe 非官方工具</span><span class="local"><svg><use href="#shield"/></svg>截图仅在本地处理</span><a target="_blank" rel="noopener noreferrer" href="https://www.warframe.com/zh-hans/portau-rules">官方规则<svg><use href="#external"/></svg></a></footer>
+ <footer><span>Portau Lens 0.8.4 · Warframe 非官方工具</span><span class="local"><svg><use href="#shield"/></svg>截图仅在本地处理</span><a target="_blank" rel="noopener noreferrer" href="https://www.warframe.com/zh-hans/portau-rules">官方规则<svg><use href="#external"/></svg></a></footer>
 </main>
 <dialog id="journalBox" aria-labelledby="journalTitle">
  <div class="row spread"><h2 id="journalTitle"><svg><use href="#journal"/></svg>对局日志</h2><button class="close" aria-label="关闭"><svg><use href="#times"/></svg></button></div>
@@ -178,6 +179,7 @@
  <p id="liveHelp" hidden>桌面版默认不保存实时原图。在「推演设置」中勾选「保存实时抓取原图」后，对手回合的完整画面会保存到本机 dealer-turns，手动校对手牌时的原图与标注会保存到 live-samples。画面可能包含聊天或个人信息。取消勾选可停止保存，重启后默认关闭。清空面板、删除日志或刷新都不会删除已保存的文件。</p>
  </details>
  <details><summary>校对识别结果</summary>
+ <p>网页版和桌面版的「协同识别」用 CNN 和传统算法逐张核对双方手牌。把鼠标停在手牌上，可以查看两种算法的读数和 CNN 置信度。只有一种算法有把握时，优先采用它的结果。两种算法都很有把握却读出不同点数时，手牌会标上问号，等你校对。CNN 暂时不可用时，协同模式自动改用传统识别。桌面牌位始终由传统算法判断。</p>
  <p>对照截图检查牌位和手牌，尤其是带问号的格子。点击牌位切换占用状态。要设置桌上的小丑，请先点「标记小丑」，再点对应位置。点击任意手牌可改点数。请同时核对双方分数。非默认缩放、选中高亮或手牌遮挡可能影响识别。</p>
  </details>
  <details><summary>新开一局与日志</summary>
@@ -207,6 +209,6 @@
 </dialog>
 <dialog id="sourcePicker" aria-labelledby="sourceTitle"><h2 id="sourceTitle">选择游戏窗口或显示器</h2><p>助手可以放在副屏。请选择 Warframe 窗口，或游戏所在的显示器。</p><select id="sourceList" aria-label="画面来源"></select><div class="row"><button class="primary" id="sourceConfirm">开始识别</button><button class="close">取消</button></div></dialog>
 <dialog id="viewer" aria-labelledby="viewerTitle"><div class="row spread"><h2 id="viewerTitle">截图核对</h2><button class="close" aria-label="关闭"><svg><use href="#times"/></svg></button></div><canvas id="big"></canvas></dialog>
-<script src="ranks.js"></script><script src="court-refs.js"></script><script src="hud.js"></script><script src="vision.js?v=0.8.3"></script><script src="rules.js?v=0.8.3"></script><script src="observed-dealer.js?v=0.8.3"></script><script src="solver.js"></script><script src="scores.js?v=0.8.3"></script><script src="model.js"></script><script src="forecast.js?v=0.8.3"></script><script src="sequence.js?v=0.8.3"></script><script src="discard.js"></script><script src="sequence-policy.js?v=0.8.3"></script><script src="log.js?v=0.8.3"></script><script src="capture.js?v=0.8.3"></script><script src="cnn.js?v=0.8.3"></script><script src="card-face.js?v=0.8.3"></script><script src="app.js?v=0.8.3"></script>
+<script src="ranks.js"></script><script src="court-refs.js"></script><script src="hud.js"></script><script src="vision.js?v=0.8.4"></script><script src="rules.js?v=0.8.4"></script><script src="observed-dealer.js?v=0.8.4"></script><script src="solver.js"></script><script src="scores.js?v=0.8.4"></script><script src="model.js"></script><script src="forecast.js?v=0.8.4"></script><script src="sequence.js?v=0.8.4"></script><script src="discard.js"></script><script src="sequence-policy.js?v=0.8.4"></script><script src="log.js?v=0.8.4"></script><script src="capture.js?v=0.8.4"></script><script src="cnn.js?v=0.8.4"></script><script src="card-face.js?v=0.8.4"></script><script src="app.js?v=0.8.4"></script>
 </body>
 </html>

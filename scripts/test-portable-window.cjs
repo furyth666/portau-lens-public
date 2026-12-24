@@ -94,7 +94,7 @@ async function verify(){
     assert.deepEqual(result.scores,{player:21,dealer:24});
     if(fixture)assert.match(result.move,/打出\s*5/);
     assert.equal(result.float,result.move);
-    assert.equal(result.cnn,true);
+    assert.deepEqual(result.modes,['hybrid','cnn','classic','hybrid']);
     assert.equal(result.stopped,true);
     assert.equal(result.restored,true);
     assert.equal(result.picker,'function');
@@ -104,6 +104,13 @@ async function verify(){
     const readLog="(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith('portau.lens.match.'));return key&&[key,localStorage.getItem(key)]})()";
     const before=await evaluate(readLog);
     assert(before && JSON.parse(before[1]).entries.length>0);
+    if(fixture){
+      const entry=JSON.parse(before[1]).entries[0];
+      assert.equal(entry.recognizer,'hybrid');
+      assert.equal(entry.recognized.recognizer,'hybrid');
+      assert.equal(entry.recognized.cnn.length,8);
+      assert(entry.recognized.cnn.every(card=>typeof card.source==='string'&&card.source));
+    }
     // Allow the browser to flush its write batch. A reload in the same browser
     // can pass with an in-memory database, so restart the whole application.
     await wait(1800);
@@ -124,7 +131,14 @@ async function exercise(fixture){
   for(let i=0;i<100 && document.readyState!=='complete';i++)await sleep(50);
   const media=navigator.mediaDevices;
   const picker=typeof media?.getDisplayMedia;
-  const cnn=!el('recognitionMode').hidden && !!el('recognitionMode').querySelector('[data-recognizer="cnn"][aria-pressed="true"]');
+  const group=el('recognitionMode');
+  const selected=()=>!group.hidden && Array.from(group.querySelectorAll('[aria-pressed="true"]'),b=>b.dataset.recognizer).join();
+  const modes=[selected()];
+  for(const name of ['cnn','classic','hybrid']){
+    group.querySelector('[data-recognizer="'+name+'"]').click();
+    modes.push(selected());
+    if(localStorage.getItem('portau.recognizer')!==name)throw Error('Recognizer not saved: '+name);
+  }
   // A clean checkout has no game images. Exercise the offline WASM worker
   // and manual journal when the external integration fixture is absent.
   if(!fixture){
@@ -158,7 +172,7 @@ async function exercise(fixture){
   if(!key)throw Error(el('captureStatus').textContent+' / '+el('mode').textContent);
   const entry=JSON.parse(localStorage.getItem(key)).entries[0];
   const scores=entry.scores;
-  const cnnUsed=entry.recognizer==='cnn';
+  const cnnUsed=entry.recognized?.cnn?.length===8;
   el('captureStart').click();
   return checkPanel(scores,cnnUsed,stream);
   async function checkPanel(scores,cnnUsed,source){
@@ -174,7 +188,7 @@ async function exercise(fixture){
   await el('expandPanel').onclick();
   const original=()=>outerWidth===before[0] && outerHeight===before[1];
   for(let i=0;i<30&&!original();i++)await sleep(50);
-  return {scores,move,float,cnn,cnnUsed,optIn,picker,stopped,restored:small&&original()};
+  return {scores,move,float,modes,cnnUsed,optIn,picker,stopped,restored:small&&original()};
   }
 }
 verify().catch(e=>{console.error(e);process.exitCode=1});

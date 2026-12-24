@@ -479,7 +479,7 @@ body.compact > :not(#floatPanel) { display: none !important }
   .feature { padding: 14px; gap: 12px }
   .setting, #policyControl { margin-top: 12px }
 }
-@media (min-width: 961px) and (max-width: 1070px) {
+@media (min-width: 961px) and (max-width: 1160px) {
   .captureBar:has(#recognitionMode:not([hidden])) .pageTitle { flex-basis: 100% }
   .captureBar:has(#recognitionMode:not([hidden])) .actions { margin-right: auto }
 }

@@ -69,6 +69,58 @@ function handBrightness(width,height,data){
  }
  return 0;
 }
+// A long turn caption can cross the hand indefinitely. Its white strokes
+// have a dark shadow down and to the right. Require the same rows in the
+// gap to the left of the hand and over the card, away from the corner labels.
+function captionOver(pix,[cx,cy,w,h],left){
+ const shift=Math.max(1,Math.round(h*.018));
+ function strokes(x,y){
+   let hits=0;
+   for(let i=0;i<48;i++){
+     const xx=x+w*((i+.5)/48-.5)*.72;
+     const v=pix(xx,y);
+     if(v<170&&pix(xx+shift,y+shift)-v>55)hits++;
+   }
+   return hits;
+ }
+ let rows=0;
+ for(let i=-30;i<20;i++){
+   const y=cy+i*h/80;
+   if(strokes(left-w,y)>=7&&strokes(cx,y)>=7&&++rows>=4)return true;
+ }
+ return false;
+}
+// The corner glyphs use the same font as the centre digits. Drop the
+// surrounding margin of the 16x15 template so the card edge stays out.
+function digitCore(v){
+ return unit(v.filter((_,i)=>i>=16&&i<224&&i%16>=3&&i%16<=12));
+}
+let cornerDigits;
+function coveredDigit(pix,box,models){
+ if(!cornerDigits)cornerDigits=models.filter(t=>!t.face).map(t=>({rank:t.rank,v:digitCore(t.v)}));
+ const [cx,cy,w,h,s,t]=box;
+ function corner(side){
+   const scores=Array(11).fill(0);
+   for(const scale of [.58*side,.63*side])for(let j=-6;j<=6;j++)for(let i=-7;i<=7;i++){
+     const u=side*(-.423+i*.009),v=side*(-.404+j*.009);
+     const b=[cx+w*u+s*v,cy+h*v+t*u,w*.85*scale,h*scale,s*scale,t*scale];
+     const patch=digitCore(feature(pix,b,false,0,.16));
+     for(const ref of cornerDigits){
+       let dot=0;
+       for(let k=0;k<patch.length;k++)dot+=ref.v[k]*patch[k];
+       scores[ref.rank]=Math.max(scores[ref.rank],dot);
+     }
+   }
+   return scores;
+ }
+ const first=corner(1),rank=first.indexOf(Math.max(...first));
+ if(first[rank]<.70)return null;
+ const last=corner(-1);
+ if(last[rank]<.70||rank!==last.indexOf(Math.max(...last)))return null;
+ const mean=first.map((x,i)=>(x+last[i])/2);
+ const value=mean[rank],gap=value-Math.max(...mean.filter((_,i)=>i!==rank));
+ return value>=.79&&gap>=.10?{rank,value,gap,cornerVerified:true}:null;
+}
 function engine({width:W,height:H,data},grayscale=false){
  const threshold=grayscale?Math.max(45,handBrightness(W,H,data)*.68):0;
  const ink=new Uint8Array(W*H),paper=new Uint8Array(W*H);
@@ -274,10 +326,23 @@ function engine({width:W,height:H,data},grayscale=false){
  }
  // Neighbouring cards slide away from a selected card. Register each card
  // independently, bounding the search so a duplicate cannot jump slots.
- function locateHandCard(box,seat,i,models){
+ function locateHandCard(box,seat,i,models,left){
    const b=refine(box,seat,i);
+   // The long turn label reaches the two leftmost player cards. Use the
+   // edge fit first, before a corrupted centre can shift the search box.
+   const covered=seat==='me'&&i<2&&captionOver(pix,b,left);
+   function verifyCorners(card){
+     card.covered=true;
+     const numeric=card.rank>=1&&card.rank<=10;
+     // Clear full-face artwork takes precedence over digit-only templates.
+     if(!numeric&&card.value>=.60&&card.gap>=.066)return;
+     const digit=card.light>=.50&&coveredDigit(pix,card.box,models);
+     if(digit)Object.assign(card,digit);
+     else if(numeric)card.cornerDoubt=true;
+   }
    const first={box:b,light:inside(b),...read(b,models)};
-   if(first.value>=.78&&first.gap>.085&&first.light>.53)return courtCheck(first);
+   if(covered)verifyCorners(first);
+   if(first.cornerVerified||(first.value>=.78&&first.gap>.085&&first.light>.53))return courtCheck(first);
    const merit=c=>c.value+.14*Math.min(.25,c.gap)+.13*Math.min(c.light,.81)
      -.05*Math.abs(c.box[0]-box[0])/box[2]-.045*Math.abs(c.box[1]-box[1])/box[3];
    const candidates=[];
@@ -299,11 +364,15 @@ function engine({width:W,height:H,data},grayscale=false){
      const c={box:t,light:inside(t),...read(t,models)};
      if(merit(c)>merit(best)+.005)best=c;
    }
+   if(covered&&best!==first)verifyCorners(best);
    return courtCheck(best);
  }
  // The printed K on an empty slot also has light pixels. A physical card
  // has a paper rim just inside its perimeter and a darker exterior.
  function courtSlot(box,rank,base){
+   // Cyan placement glow can hide nearly all neutral paper in a single
+   // screenshot. Use the same tint-aware mask for screening and rim fitting.
+   if(rank<=10&&inside(box,20,boardPaper)<=.24)return null;
    let best=null;
    for(const dx of (rank>=11||rank<=3?[-.48,-.36,-.24,-.16,-.08,0,.08,.16,.24,.36,.48]:[-.24,-.16,-.08,0,.08,.16,.24]))for(const dy of [-.10,0,.10]){
      const b=box.slice();b[0]+=dx*b[2];b[1]+=dy*b[3];
@@ -432,7 +501,7 @@ function scan(img,personal=[]) {
  if(quality<.36)throw new Error('未找到完整牌桌，请使用未裁剪、无遮挡的对局截图。');
  let seen=0;
  const hand=seat=>a[seat].map((box,i)=>{
-    const {box:b,light,...g}=locateHandCard(box,seat,i,handModels);
+    const {box:b,light,...g}=locateHandCard(box,seat,i,handModels,a.me[0][0]);
     if(light>.32&&g.value>.38)seen++;
     const unknown=light<.25||g.value<.34;
     // A paid exchange spreads the hand, weakening whole-layout alignment
@@ -483,10 +552,12 @@ function scan(img,personal=[]) {
        if((match.rank===i+1||match.rank===0)&&match.value>.65){b=best;light=bestLight}
      }
    }
-   if(i<10&&light>.24&&light<.59){
+   if(i<10&&light<.59){
      const card=courtSlot(b,i+1,models);
      if(card?.joker&&card.match.value>.70&&card.match.gap>.08)return card;
-     if(card&&i<3&&card.light>.80){
+     // The face-only match above has no A–10 templates. Require a strong
+     // digit matching this slot before recovering a regular card.
+     if(card&&card.light>.80){
        const digit=read(card.box,models);
        if(digit.rank===i+1&&digit.value>.75&&digit.gap>.10)
          return {...card,joker:false,match:digit,unsure:false};

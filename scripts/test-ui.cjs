@@ -33,9 +33,18 @@ async function exercise(url){
  }
  wc.on('console-message',event=>{if(event.level==='error')errors.push(event.message)});
  await load();
- assert(await run("document.querySelector('footer').textContent.includes('0.8.3')"));
+ assert(await run("document.querySelector('footer').textContent.includes('0.8.4')"));
  assert.equal(await run("document.querySelector('#policySelect').value"),'sequence-dealer-v1');
- assert(await run("document.querySelector('[data-recognizer=cnn]').getAttribute('aria-pressed')==='true'"));
+ const selected=()=>run("Array.from(document.querySelectorAll('#recognitionMode [aria-pressed=true]'),b=>b.dataset.recognizer)");
+ assert.deepEqual(await selected(),['hybrid']);
+ for(const name of ['cnn','classic','hybrid']){
+  await click('[data-recognizer='+name+']');
+  assert.deepEqual(await selected(),[name]);
+  assert.equal(await run("localStorage.getItem('portau.recognizer')"),name);
+  await load();
+  assert.deepEqual(await selected(),[name],'saved recognizer on reload');
+ }
+ console.log('PASS',desktop?'desktop':'web','hybrid default and saved recognizer preferences');
  for(const id of ['captureStart','pin','compact','liveOptions','liveHelp'])
   assert.equal(await run("document.getElementById('"+id+"').hidden"),!desktop,id);
  await click('#board [data-rank="1"]');
@@ -128,14 +137,19 @@ async function exercise(url){
   await run("(async()=>{const blob=await(await fetch('data:image/webp;base64,"+data+"')).blob();"+
    "const dt=new DataTransfer();dt.items.add(new File([blob],'opening.webp',{type:'image/webp'}));"+
    "const el=document.getElementById('uploadFile');el.files=dt.files;el.dispatchEvent(new Event('change'))})()");
-  for(const recognizer of ['cnn','classic']){
-   if(recognizer==='classic')await click('[data-recognizer=classic]');
+  for(const recognizer of ['hybrid','cnn','classic']){
+   if(recognizer!=='hybrid')await click('[data-recognizer='+recognizer+']');
    for(let i=0;i<120;i++){
-    if(await run("document.querySelector('#mode').textContent==='截图识别'"))break;
+    if(await run("document.querySelector('#mode').textContent==='截图识别'&&!document.querySelector('[data-recognizer]:disabled')"))break;
     await new Promise(r=>setTimeout(r,100));
    }
+   assert.equal(await text('mode'),'截图识别',await text('notice'));
    const current=(await read()).entries.at(-1);
    assert.equal(current.recognizer,recognizer,await text('notice'));
+   // Rescanning changes the effective mode, preserving the first observation.
+   assert.equal(current.recognized.recognizer,'hybrid');
+   assert.equal(current.recognized.cnn.length,8);
+   assert(current.recognized.cnn.every(card=>typeof card.source==='string'&&card.source));
    assert.equal(current.sequence?.status,'matched',await text('notice'));
    assert.equal(current.sequence.drawn,0);
    assert(current.recommendation);

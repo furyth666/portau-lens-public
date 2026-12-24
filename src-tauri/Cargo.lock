@@ -2039,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "portau-lens-public"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "serde_json",
  "tauri",

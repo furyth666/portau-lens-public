@@ -1,6 +1,6 @@
 /* Capture only after explicit selection. Compare recognized observations so
    animation outside the table cannot create a second log entry. */
-function installCapture({useCNN=()=>false,opponentName=()=>'庄家',blocked,recognize,accept,stale,stopped,matchId}){
+function installCapture({getRecognizer=()=>'classic',opponentName=()=>'庄家',blocked,recognize,accept,stale,stopped,matchId}){
  const el=id=>document.getElementById(id);
  const start=el('captureStart'),status=el('captureStatus'),dialog=el('sourcePicker');
  const desktop=window.portauDesktop;
@@ -91,7 +91,8 @@ function installCapture({useCNN=()=>false,opponentName=()=>'庄家',blocked,reco
     const scanDue=performance.now()>=nextScan;
     if(scanDue)copyNative();
     const fallback=readPortauActor(portraitCtx.getImageData(0,0,pw,ph));
-    const actor=useCNN()?await captionActor(portrait,fallback):fallback;
+    const recognizer=getRecognizer();
+    const actor=recognizer==='classic'?fallback:await captionActor(portrait,fallback,recognizer);
     if(id!==generation)return;
 
     if(actor!==seenActor){
@@ -124,7 +125,7 @@ function installCapture({useCNN=()=>false,opponentName=()=>'庄家',blocked,reco
      show(true,actorText[actor]+' · 等待放牌特效结束');return;
     }
     nextScan=performance.now()+650;
-    const key=JSON.stringify([obs.state,obs.score,obs.uncertain,obs.split,obs.actor]);
+    const key=JSON.stringify([obs.state,obs.score,obs.uncertain,obs.split,obs.actor,obs.recognizer]);
     if(!obs.state.board.length||obs.state.me.every(r=>r===null)||obs.state.opp.every(r=>r===null)){
      cleanSince=null;previous='';show(true,'等待完整游戏牌桌');
     }else if(previous!==key){previous=key;cleanSince=performance.now();nextScan=0;show(true,actorText[actor]+' · 正在确认牌面稳定')}
